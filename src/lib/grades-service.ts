@@ -592,7 +592,7 @@ async function loadDashboardInternal(options?: {
       sheet.rows !== null
     ) {
       try {
-        rankings[i] = rankCourse(i, sheet.rows, activeGroupStudents, "combined");
+        rankings[i] = rankCourse(i, sheet.rows, activeGroupStudents, "combined", semesterRows);
         if (i === 2) {
           mathTestsRanking = rankCourse(
             i,

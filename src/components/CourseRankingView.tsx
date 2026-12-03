@@ -273,7 +273,10 @@ export function CourseRankingView({
                   <tr>
                     <th className="w-16 px-4 py-2.5">Место</th>
                     <th className="px-3 py-2.5">Студент</th>
-                    <th className="w-36 px-3 py-2.5 text-right">Баллы</th>
+                    <th className="w-36 px-3 py-2.5 text-right">{courseIndex === 3 ? "За контрольные" : "Баллы"}</th>
+                    {courseIndex === 3 && (
+                      <th className="w-32 px-3 py-2.5 text-right">Балл за семестр</th>
+                    )}
                     <th className="hidden w-28 px-3 py-2.5 text-right sm:table-cell">
                       Процентиль
                     </th>
@@ -366,6 +369,11 @@ export function CourseRankingView({
                           )}
                         </td>
 
+                        {courseIndex === 3 && (
+                          <td className="px-3 py-2.5 text-right tabular-nums">
+                            {entry.semesterScore ?? "—"}
+                          </td>
+                        )}
                         <td className="hidden px-3 py-2.5 text-right text-[12.5px] text-slate-500 tabular-nums sm:table-cell">
                           {entry.percentile !== null
                             ? `${formatScore(entry.percentile)} %`
@@ -391,7 +399,7 @@ export function CourseRankingView({
                   {filteredRanking.length === 0 && (
                     <tr>
                       <td
-                        colSpan={5}
+                        colSpan={courseIndex === 3 ? 6 : 5}
                         className="px-4 py-8 text-center text-[13px] text-slate-400"
                       >
                         Студенты по запросу «{search}» не найдены.

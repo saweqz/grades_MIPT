@@ -208,6 +208,22 @@ function getNameColumn(index: number): number {
   return index === 1 || index === 4 ? 1 : index === 2 ? 2 : 0;
 }
 
+function readSemesterScores(rows?: string[][] | null): Map<string, string> {
+  const scores = new Map<string, string>();
+  const header = rows?.findIndex((row) =>
+    row.some((value) => normalizeName(value) === "РЕЙТИНГ")
+  ) ?? -1;
+  if (!rows || header < 0) return scores;
+  const column = rows[header].findIndex((value) => normalizeName(value) === "РЕЙТИНГ");
+  const students = buildLookup(rows.slice(header + 1), (row) => normalizeName(cell(row, 0)));
+  for (const [name, matches] of students) {
+    if (!name || matches.length !== 1) continue;
+    const value = cell(matches[0], column);
+    if (numericGrade(value) !== null) scores.set(name, value);
+  }
+  return scores;
+}
+
 const MATH_SERVICE_COLUMNS =
   /^(?:сумма|участие|сумма за \d+ к\/р|кф\d*|матлог|октч|итого|среднее|№ столбца|гр\.|ориг\. гр\.|оценка|зачёт|перепис\.?|бонус|общ\. сумма|предв\. оценка|№)$/i;
 
@@ -610,23 +626,9 @@ export function parseCourse(
     max = cleanDecimal(works.reduce((sum, w) => sum + (w.max ?? 0), 0));
     note =
       "Сумма результатов контрольных. Максимумы взяты из строки 3 ведомости.";
-    const semesterRows = options?.semesterRows;
-    if (semesterRows) {
-      const headerIndex = semesterRows.findIndex((r) =>
-        r.some((value) => normalizeName(value) === "РЕЙТИНГ")
-      );
-      if (headerIndex >= 0) {
-        const ratingColumn = semesterRows[headerIndex].findIndex(
-          (value) => normalizeName(value) === "РЕЙТИНГ"
-        );
-        const matches = semesterRows.slice(headerIndex + 1).filter(
-          (r) => normalizeName(cell(r, 0)) === normalizeName(cell(row, 0))
-        );
-        if (matches.length === 1) {
-          const value = cell(matches[0], ratingColumn);
-          if (numericGrade(value) !== null) grade = { label: "Балл за семестр", value };
-        }
-      }
+    if (options?.semesterRows) {
+      const value = readSemesterScores(options.semesterRows).get(normalizeName(cell(row, 0)));
+      if (value !== undefined) grade = { label: "Балл за семестр", value };
     }
   } else {
     // Алгоритмы: Moodle-выгрузка. Col 1 — ФИО, col 4 — «Сумма», col 5 — «Бонус»,
@@ -778,7 +780,8 @@ export function rankCourse(
   index: number,
   rows: string[][],
   groupStudents: string[],
-  mathScore: MathScoreMode = "combined"
+  mathScore: MathScoreMode = "combined",
+  semesterRows?: string[][] | null
 ): RankEntry[] {
   const entries: RankEntry[] = [];
   const nameColumn = getNameColumn(index);
@@ -790,6 +793,7 @@ export function rankCourse(
       ? buildLookup(rows, (row) => shortStudentName(cell(row, nameColumn)))
       : null;
   const shortGroupNames = buildLookup(groupStudents, shortStudentName);
+  const semesterScores = index === 3 ? readSemesterScores(semesterRows) : null;
 
   const mathPrefix =
     mathScore === "tests" ? "КР" : mathScore === "homework" ? "ДЗ" : "(КР|ДЗ)";
@@ -805,6 +809,7 @@ export function rankCourse(
   for (const student of groupStudents) {
     const entry: RankEntry = {
       student,
+      semesterScore: semesterScores?.get(normalizeName(student)),
       score: null,
       place: null,
       percentile: null,

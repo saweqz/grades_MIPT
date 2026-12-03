@@ -37,6 +37,7 @@ export interface CourseData {
 }
 
 export interface RankEntry {
+  semesterScore?: string;
   student: string;
   score: number | null;
   place: number | null;

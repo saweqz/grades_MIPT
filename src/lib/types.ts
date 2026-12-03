@@ -105,6 +105,13 @@ export const MATH_DETAIL_SHEET = {
   cacheIndex: 100,
 } as const;
 
+export const OKTCH_SEMESTER_SHEET = {
+  id: process.env.NEXT_PUBLIC_MIPT_SHEET_4 ?? "",
+  gid: "1560954174",
+  name: "ОКТЧ · баллы за семестр",
+  cacheIndex: 101,
+} as const;
+
 export const COURSE_META = [
   {
     index: 0,

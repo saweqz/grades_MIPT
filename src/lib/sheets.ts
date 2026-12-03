@@ -1,6 +1,5 @@
 import {
   COURSE_META,
-  MATH_DETAIL_SHEET,
   CourseData,
   MathScoreMode,
   RankEntry,
@@ -197,11 +196,11 @@ export function fetchSheet(
   return fetchCsvFromUrl(getSheetExportUrl(index));
 }
 
-export function fetchMathDetailSheet(): Promise<{
+export function fetchAuxiliarySheet(sheet: { id: string; gid: string }): Promise<{
   rawCsv: string;
   rows: string[][];
 }> {
-  const url = `https://docs.google.com/spreadsheets/d/${MATH_DETAIL_SHEET.id}/export?format=csv&gid=${MATH_DETAIL_SHEET.gid}`;
+  const url = `https://docs.google.com/spreadsheets/d/${sheet.id}/export?format=csv&gid=${sheet.gid}`;
   return fetchCsvFromUrl(url);
 }
 
@@ -385,6 +384,7 @@ export function parseCourse(
     fetchedAt?: string | null;
     /** "Основная таблица" of the Math Logic book, for per-task score breakdowns. */
     detailRows?: string[][] | null;
+    semesterRows?: string[][] | null;
   }
 ): CourseData {
   const meta = COURSE_META[index];
@@ -610,6 +610,24 @@ export function parseCourse(
     max = cleanDecimal(works.reduce((sum, w) => sum + (w.max ?? 0), 0));
     note =
       "Сумма результатов контрольных. Максимумы взяты из строки 3 ведомости.";
+    const semesterRows = options?.semesterRows;
+    if (semesterRows) {
+      const headerIndex = semesterRows.findIndex((r) =>
+        r.some((value) => normalizeName(value) === "РЕЙТИНГ")
+      );
+      if (headerIndex >= 0) {
+        const ratingColumn = semesterRows[headerIndex].findIndex(
+          (value) => normalizeName(value) === "РЕЙТИНГ"
+        );
+        const matches = semesterRows.slice(headerIndex + 1).filter(
+          (r) => normalizeName(cell(r, 0)) === normalizeName(cell(row, 0))
+        );
+        if (matches.length === 1) {
+          const value = cell(matches[0], ratingColumn);
+          if (numericGrade(value) !== null) grade = { label: "Балл за семестр", value };
+        }
+      }
+    }
   } else {
     // Алгоритмы: Moodle-выгрузка. Col 1 — ФИО, col 4 — «Сумма», col 5 — «Бонус»,
     // cols 6+ — задачи сессий (Контест/Теория). Row 4 — максимумы задач,

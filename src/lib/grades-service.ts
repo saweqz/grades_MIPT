@@ -12,7 +12,7 @@ import {
   InvalidOperationError,
   createErrorCourse,
   extractGroupStudents,
-  fetchMathDetailSheet,
+  fetchAuxiliarySheet,
   fetchSheet,
   parseCourse,
   parseCsv,
@@ -21,6 +21,7 @@ import {
 import {
   COURSE_META,
   MATH_DETAIL_SHEET,
+  OKTCH_SEMESTER_SHEET,
   CourseData,
   DashboardPayload,
   GradeChangeItem,
@@ -187,17 +188,18 @@ interface LoadedSheet {
   fetchedAt: string | null;
 }
 
-async function fetchAndCacheMathDetail(
+async function fetchAndCacheAuxiliarySheet(
+  sheet: { id: string; gid: string; name: string; cacheIndex: number },
   prevRawCsv: string | null,
   checkedAt: Date
 ): Promise<string[][] | null> {
   try {
-    const { rawCsv, rows } = await fetchMathDetailSheet();
+    const { rawCsv, rows } = await fetchAuxiliarySheet(sheet);
     await db
       .insert(sheetCache)
       .values({
-        courseIndex: MATH_DETAIL_SHEET.cacheIndex,
-        courseName: MATH_DETAIL_SHEET.name,
+        courseIndex: sheet.cacheIndex,
+        courseName: sheet.name,
         rawCsv,
         lastError: null,
         fetchedAt: checkedAt,
@@ -206,7 +208,7 @@ async function fetchAndCacheMathDetail(
       .onConflictDoUpdate({
         target: sheetCache.courseIndex,
         set: {
-          courseName: MATH_DETAIL_SHEET.name,
+          courseName: sheet.name,
           rawCsv,
           lastError: null,
           fetchedAt: checkedAt,
@@ -216,12 +218,12 @@ async function fetchAndCacheMathDetail(
     return rows;
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : "Ошибка загрузки детализации задач.";
+      err instanceof Error ? err.message : "Ошибка загрузки дополнительной ведомости.";
     await db
       .insert(sheetCache)
       .values({
-        courseIndex: MATH_DETAIL_SHEET.cacheIndex,
-        courseName: MATH_DETAIL_SHEET.name,
+        courseIndex: sheet.cacheIndex,
+        courseName: sheet.name,
         rawCsv: prevRawCsv,
         lastError: message,
         checkedAt,
@@ -244,14 +246,21 @@ async function fetchAndCacheSheets(): Promise<{
   sheets: LoadedSheet[];
   fallbackLinearRows: string[][] | null;
   detailRows: string[][] | null;
+  semesterRows: string[][] | null;
   checkedAt: Date;
 }> {
   const checkedAt = new Date();
   const previousCache = await db.select().from(sheetCache);
   const prevByIndex = new Map(previousCache.map((r) => [r.courseIndex, r]));
 
-  const detailPromise = fetchAndCacheMathDetail(
+  const detailPromise = fetchAndCacheAuxiliarySheet(
+    MATH_DETAIL_SHEET,
     prevByIndex.get(MATH_DETAIL_SHEET.cacheIndex)?.rawCsv ?? null,
+    checkedAt
+  );
+  const semesterPromise = fetchAndCacheAuxiliarySheet(
+    OKTCH_SEMESTER_SHEET,
+    prevByIndex.get(OKTCH_SEMESTER_SHEET.cacheIndex)?.rawCsv ?? null,
     checkedAt
   );
 
@@ -332,12 +341,13 @@ async function fetchAndCacheSheets(): Promise<{
     }
   }
 
-  const detailRows = await detailPromise;
+  const [detailRows, semesterRows] = await Promise.all([detailPromise, semesterPromise]);
 
   return {
     sheets: results,
     fallbackLinearRows,
     detailRows,
+    semesterRows,
     checkedAt,
   };
 }
@@ -493,6 +503,7 @@ async function loadDashboardInternal(options?: {
   let sheets: LoadedSheet[];
   let fallbackLinearRows: string[][] | null = null;
   let detailRows: string[][] | null = null;
+  let semesterRows: string[][] | null = null;
   let checkedAt: Date | null = settings.lastCheckedAt;
   let fromCache = false;
 
@@ -506,6 +517,14 @@ async function loadDashboardInternal(options?: {
         detailRows = parseCsv(detailCache.rawCsv);
       } catch {
         detailRows = null;
+      }
+    }
+    const semesterCache = byIdx.get(OKTCH_SEMESTER_SHEET.cacheIndex);
+    if (semesterCache?.rawCsv) {
+      try {
+        semesterRows = parseCsv(semesterCache.rawCsv);
+      } catch {
+        semesterRows = null;
       }
     }
     sheets = COURSE_META.map((meta) => {
@@ -539,6 +558,7 @@ async function loadDashboardInternal(options?: {
     sheets = live.sheets;
     fallbackLinearRows = live.fallbackLinearRows;
     detailRows = live.detailRows;
+    semesterRows = live.semesterRows;
     checkedAt = live.checkedAt;
   }
 
@@ -610,6 +630,7 @@ async function loadDashboardInternal(options?: {
         groupStudents: dropdownStudents,
         fetchedAt: sheet.fetchedAt,
         detailRows: i === 2 ? detailRows : null,
+        semesterRows: i === 3 ? semesterRows : null,
       });
       courses.push(parsed);
 

@@ -34,7 +34,8 @@ class Launcher : ApplicationContext {
     void Open() { Process.Start(Url); }
     async void Start(bool hidden) {
         try {
-            string node = File.ReadAllText(Path.Combine(root, "node-path.txt")).Trim();
+            string nodePath = Path.Combine(root, "node-path.txt");
+            string node = File.Exists(nodePath) ? File.ReadAllText(nodePath).Trim() : "node.exe";
             var info = new ProcessStartInfo(node) {
                 Arguments = "\"" + Path.Combine(root, "scripts", "server.cjs") + "\"",
                 WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true

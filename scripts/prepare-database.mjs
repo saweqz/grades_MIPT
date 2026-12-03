@@ -1,9 +1,9 @@
-import { loadEnvConfig } from "@next/env";
+import nextEnv from "@next/env";
 import { PGlite } from "@electric-sql/pglite";
 import fs from "node:fs";
 import path from "node:path";
 
-loadEnvConfig(process.cwd());
+nextEnv.loadEnvConfig(process.cwd());
 
 const location = process.env.MIPT_DATA_DIR ?? path.join(process.cwd(), "data", "database");
 fs.mkdirSync(path.dirname(location), { recursive: true });
